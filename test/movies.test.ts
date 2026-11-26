@@ -1,0 +1,136 @@
+import type { Agent } from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Server } from '../src/server.js';
+import { fixture, officialCsv, startWith } from './helpers.js';
+
+let server: Server;
+let api: Agent;
+
+beforeAll(async () => {
+  ({ server, api } = await startWith(officialCsv));
+});
+
+afterAll(() => server.close());
+
+describe('GET /movies', () => {
+  it('lista todos os filmes do CSV em ordem de ano', async () => {
+    const response = await api.get('/movies');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toHaveLength(206);
+    expect(response.body[0]).toStrictEqual({
+      id: 1,
+      year: 1980,
+      title: "Can't Stop the Music",
+      studios: 'Associated Film Distribution',
+      producers: ['Allan Carr'],
+      winner: true,
+    });
+    const years = response.body.map((movie: { year: number }) => movie.year);
+    expect(years).toStrictEqual([...years].sort((a, b) => a - b));
+  });
+
+  it('filtra vencedores e indicados', async () => {
+    const winners = await api.get('/movies?winner=true');
+    const nominees = await api.get('/movies?winner=false');
+
+    expect(winners.body).toHaveLength(42);
+    expect(nominees.body).toHaveLength(164);
+    expect(winners.body.every((movie: { winner: boolean }) => movie.winner)).toBe(true);
+    expect(nominees.body.every((movie: { winner: boolean }) => !movie.winner)).toBe(true);
+  });
+
+  it('combina os filtros de ano e vencedor', async () => {
+    const response = await api.get('/movies?winner=true&year=1990');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toStrictEqual([
+      {
+        id: 56,
+        year: 1990,
+        title: 'The Adventures of Ford Fairlane',
+        studios: '20th Century Fox',
+        producers: ['Joel Silver', 'Steven Perry'],
+        winner: true,
+      },
+      {
+        id: 57,
+        year: 1990,
+        title: "Ghosts Can't Do It",
+        studios: 'Triumph Releasing',
+        producers: ['Bo Derek'],
+        winner: true,
+      },
+    ]);
+  });
+
+  it('retorna lista vazia quando nenhum filme atende ao filtro', async () => {
+    const response = await api.get('/movies?year=1900');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toStrictEqual([]);
+  });
+
+  it.each([
+    ['/movies?winner=yes', 'O parâmetro "winner" deve ser true ou false'],
+    ['/movies?winner=true&winner=false', 'O parâmetro "winner" deve ser true ou false'],
+    ['/movies?year=abc', 'O parâmetro "year" deve ser um inteiro positivo'],
+    ['/movies?year=0', 'O parâmetro "year" deve ser um inteiro positivo'],
+  ])('responde 400 para %s', async (url, error) => {
+    const response = await api.get(url);
+
+    expect(response.status).toBe(400);
+    expect(response.body).toStrictEqual({ error });
+  });
+});
+
+describe('GET /movies/:id', () => {
+  it('retorna o filme com os produtores separados', async () => {
+    const response = await api.get('/movies/56');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ id: 56, producers: ['Joel Silver', 'Steven Perry'] });
+  });
+
+  it('responde 404 para id inexistente', async () => {
+    const response = await api.get('/movies/999');
+
+    expect(response.status).toBe(404);
+    expect(response.body).toStrictEqual({ error: 'Filme 999 não encontrado' });
+  });
+
+  it.each(['abc', '0', '-1', '1.5'])('responde 400 para id %s', async (id) => {
+    const response = await api.get(`/movies/${id}`);
+
+    expect(response.status).toBe(400);
+    expect(response.body).toStrictEqual({ error: 'O parâmetro "id" deve ser um inteiro positivo' });
+  });
+
+  it.each(['post', 'put', 'patch', 'delete'] as const)('responde 405 para %s', async (method) => {
+    const response = await api[method]('/movies/1');
+
+    expect(response.status).toBe(405);
+    expect(response.headers.allow).toBe('GET');
+  });
+});
+
+describe('produtores de filmes com vários nomes', () => {
+  it('separa os nomes de cada filme', async () => {
+    const started = await startWith(fixture('multiple-producers.csv'));
+
+    try {
+      const response = await started.api.get('/movies');
+
+      expect(response.body.map((movie: { producers: string[] }) => movie.producers)).toStrictEqual([
+        ['Alice', 'Bob', 'Carol'],
+        ['Bob', 'Dave'],
+        ['Alice', 'Carol', 'Dave'],
+        ['Bob', 'Erin Smith'],
+        ['Andrew Anderson', 'Erin Smith'],
+        ['Andrew Anderson'],
+      ]);
+    } finally {
+      await started.server.close();
+    }
+  });
+});
