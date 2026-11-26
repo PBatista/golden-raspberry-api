@@ -1,9 +1,8 @@
 import type { AddressInfo } from 'node:net';
 import { createApp } from './app.js';
 import type { Config } from './config.js';
-import { createDatabase } from './database.js';
+import { createDatabase } from './database/database.js';
 import { readMovies } from './movies/movie.csv.js';
-import { MovieRepository } from './movies/movie.repository.js';
 
 export interface Server {
   url: string;
@@ -12,24 +11,26 @@ export interface Server {
 
 export async function start(config: Config): Promise<Server> {
   const movies = await readMovies(config.csvPath);
-  const db = createDatabase();
-  new MovieRepository(db).insertMany(movies);
+  const database = await createDatabase(config.client);
+  await database.movies.insertMany(movies);
 
-  const server = createApp(db).listen(config.port);
-  await new Promise<void>((resolve, reject) => {
-    server.once('listening', resolve).once('error', reject);
-  });
+  const server = createApp(database).listen(config.port);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('listening', resolve).once('error', reject);
+    });
+  } catch (error) {
+    await database.close();
+    throw error;
+  }
 
   const { port } = server.address() as AddressInfo;
 
   return {
     url: `http://localhost:${port}`,
-    close: () =>
-      new Promise((resolve) => {
-        server.close(() => {
-          db.close();
-          resolve();
-        });
-      }),
+    close: async () => {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await database.close();
+    },
   };
 }

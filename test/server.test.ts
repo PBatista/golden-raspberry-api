@@ -2,16 +2,18 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
-import { createDatabase } from '../src/database.js';
+import { createDatabase } from '../src/database/database.js';
 import { start } from '../src/server.js';
-import { fixture, officialCsv, startWith } from './helpers.js';
+import { configFor, fixture, officialCsv, startWith } from './helpers.js';
+
+const client = loadConfig().client;
 
 describe('inicialização', () => {
-  it('usa data/Movielist.csv e a porta 3000 por padrão', async () => {
+  it('usa data/Movielist.csv, a porta 3000 e o Kysely por padrão', async () => {
     const config = loadConfig({});
-    expect(config).toStrictEqual({ port: 3000, csvPath: officialCsv });
+    expect(config).toStrictEqual({ port: 3000, csvPath: officialCsv, client: 'kysely' });
 
-    const server = await start({ ...config, port: 0 });
+    const server = await start({ ...config, port: 0, client });
     try {
       const response = await request(server.url).get('/movies');
       expect(response.body).toHaveLength(206);
@@ -20,16 +22,27 @@ describe('inicialização', () => {
     }
   });
 
-  it('lê o CSV e a porta das variáveis de ambiente', async () => {
-    const config = loadConfig({ CSV_PATH: 'test/fixtures/single-interval.csv', PORT: '0' });
+  it('lê o CSV, a porta e o banco das variáveis de ambiente', async () => {
+    const config = loadConfig({
+      CSV_PATH: 'test/fixtures/single-interval.csv',
+      PORT: '0',
+      DB_CLIENT: client,
+    });
     const server = await start(config);
 
     try {
       const response = await request(server.url).get('/movies');
+      expect(config.client).toBe(client);
       expect(response.body).toHaveLength(2);
     } finally {
       await server.close();
     }
+  });
+
+  it('recusa DB_CLIENT desconhecido', () => {
+    expect(() => loadConfig({ DB_CLIENT: 'prisma' })).toThrow(
+      'DB_CLIENT inválido: "prisma". Use kysely ou sql',
+    );
   });
 
   it.each([
@@ -37,19 +50,19 @@ describe('inicialização', () => {
     ['invalid-year.csv', 'Ano inválido no registro 1 do CSV: "abc"'],
     ['empty-title.csv', 'Título vazio no registro 1 do CSV'],
   ])('não sobe com %s', async (file, message) => {
-    await expect(start({ port: 0, csvPath: fixture(file) })).rejects.toThrow(message);
+    await expect(start(configFor(fixture(file)))).rejects.toThrow(message);
   });
 
   it('não sobe quando o CSV não existe', async () => {
-    await expect(start({ port: 0, csvPath: fixture('nao-existe.csv') })).rejects.toThrow(/ENOENT/);
+    await expect(start(configFor(fixture('nao-existe.csv')))).rejects.toThrow(/ENOENT/);
   });
 
   it('não sobe quando a porta já está em uso', async () => {
-    const first = await start({ port: 0, csvPath: officialCsv });
+    const first = await start(configFor(officialCsv));
     const port = Number(new URL(first.url).port);
 
     try {
-      await expect(start({ port, csvPath: officialCsv })).rejects.toThrow(/EADDRINUSE/);
+      await expect(start({ ...configFor(officialCsv), port })).rejects.toThrow(/EADDRINUSE/);
     } finally {
       await first.close();
     }
@@ -95,10 +108,10 @@ describe('documentação e erros', () => {
 
   it('responde 500 em JSON quando o banco falha', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const db = createDatabase();
-    db.close();
+    const database = await createDatabase(client);
+    await database.close();
 
-    const response = await request(createApp(db)).get('/producers/intervals');
+    const response = await request(createApp(database)).get('/producers/intervals');
 
     expect(response.status).toBe(500);
     expect(response.body).toStrictEqual({ error: 'Erro interno' });

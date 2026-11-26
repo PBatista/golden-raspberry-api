@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
-
-export type Db = DatabaseSync;
+import type { Database } from '../database.js';
+import { SqlMovieRepository } from './movie.repository.js';
+import { SqlProducerRepository } from './producer.repository.js';
 
 const schema = `
   CREATE TABLE movie (
@@ -27,8 +28,13 @@ const schema = `
   CREATE INDEX idx_movie_producer_producer ON movie_producer (producer_id);
 `;
 
-export function createDatabase(): Db {
+export async function createSqlDatabase(): Promise<Database> {
   const db = new DatabaseSync(':memory:');
   db.exec(schema);
-  return db;
+
+  return {
+    movies: new SqlMovieRepository(db),
+    producers: new SqlProducerRepository(db),
+    close: async () => db.close(),
+  };
 }

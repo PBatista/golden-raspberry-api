@@ -13,3 +13,9 @@ export interface MovieFilter {
   winner?: boolean;
   year?: number;
 }
+
+export interface MovieRepository {
+  insertMany(movies: NewMovie[]): Promise<void>;
+  findAll(filter?: MovieFilter): Promise<Movie[]>;
+  findById(id: number): Promise<Movie | undefined>;
+}

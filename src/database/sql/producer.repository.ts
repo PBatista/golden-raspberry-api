@@ -1,10 +1,10 @@
-import type { Db } from '../database.js';
-import type { Win } from './producer.js';
+import type { DatabaseSync } from 'node:sqlite';
+import type { ProducerRepository, Win } from '../../producers/producer.js';
 
-export class ProducerRepository {
-  constructor(private readonly db: Db) {}
+export class SqlProducerRepository implements ProducerRepository {
+  constructor(private readonly db: DatabaseSync) {}
 
-  findWins(): Win[] {
+  async findWins(): Promise<Win[]> {
     return this.db
       .prepare(
         `SELECT p.name AS producer, m.year

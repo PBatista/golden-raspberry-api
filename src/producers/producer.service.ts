@@ -1,12 +1,11 @@
-import type { Interval, Intervals } from './producer.js';
-import type { ProducerRepository } from './producer.repository.js';
+import type { Interval, Intervals, ProducerRepository } from './producer.js';
 
 export class ProducerService {
   constructor(private readonly producers: ProducerRepository) {}
 
-  getIntervals(): Intervals {
+  async getIntervals(): Promise<Intervals> {
     const result: Intervals = { min: [], max: [] };
-    const wins = this.producers.findWins();
+    const wins = await this.producers.findWins();
 
     wins.forEach((win, index) => {
       const previous = wins[index - 1];

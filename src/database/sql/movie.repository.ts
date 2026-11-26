@@ -1,6 +1,5 @@
-import type { SQLInputValue } from 'node:sqlite';
-import type { Db } from '../database.js';
-import type { Movie, MovieFilter, NewMovie } from './movie.js';
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import type { Movie, MovieFilter, MovieRepository, NewMovie } from '../../movies/movie.js';
 
 interface MovieRow {
   id: number;
@@ -22,10 +21,10 @@ const selectMovies = `
     FROM movie m
 `;
 
-export class MovieRepository {
-  constructor(private readonly db: Db) {}
+export class SqlMovieRepository implements MovieRepository {
+  constructor(private readonly db: DatabaseSync) {}
 
-  insertMany(movies: NewMovie[]): void {
+  async insertMany(movies: NewMovie[]): Promise<void> {
     const insertMovie = this.db.prepare(`
       INSERT INTO movie (year, title, studios, winner) VALUES (?, ?, ?, ?)
       ON CONFLICT (year, title) DO UPDATE SET winner = MAX(winner, excluded.winner)
@@ -55,7 +54,7 @@ export class MovieRepository {
     this.db.exec('COMMIT');
   }
 
-  findAll(filter: MovieFilter = {}): Movie[] {
+  async findAll(filter: MovieFilter = {}): Promise<Movie[]> {
     const where: string[] = [];
     const params: Record<string, SQLInputValue> = {};
     if (filter.winner !== undefined) {
@@ -75,7 +74,7 @@ export class MovieRepository {
     return rows.map(toMovie);
   }
 
-  findById(id: number): Movie | undefined {
+  async findById(id: number): Promise<Movie | undefined> {
     const row = this.db.prepare(`${selectMovies} WHERE m.id = ?`).get(id) as MovieRow | undefined;
     return row && toMovie(row);
   }

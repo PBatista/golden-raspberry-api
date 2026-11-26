@@ -1,17 +1,16 @@
 import { Router } from 'express';
 import { HttpError } from '../http/errors.js';
 import { onlyGet } from '../http/middlewares.js';
-import type { MovieFilter } from './movie.js';
-import type { MovieRepository } from './movie.repository.js';
+import type { MovieFilter, MovieRepository } from './movie.js';
 
 export function movieRoutes(movies: MovieRepository): Router {
   return Router()
-    .get('/', (req, res) => {
-      res.json(movies.findAll(toFilter(req.query)));
+    .get('/', async (req, res) => {
+      res.json(await movies.findAll(toFilter(req.query)));
     })
-    .get('/:id', (req, res) => {
+    .get('/:id', async (req, res) => {
       const id = toNumber(req.params.id, 'id');
-      const movie = movies.findById(id);
+      const movie = await movies.findById(id);
       if (!movie) throw new HttpError(404, `Filme ${id} não encontrado`);
       res.json(movie);
     })

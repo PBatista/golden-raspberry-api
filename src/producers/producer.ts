@@ -14,3 +14,7 @@ export interface Intervals {
   min: Interval[];
   max: Interval[];
 }
+
+export interface ProducerRepository {
+  findWins(): Promise<Win[]>;
+}

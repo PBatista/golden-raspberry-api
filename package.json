@@ -6,14 +6,16 @@
   "type": "module",
   "main": "dist/main.js",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.16"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "prestart": "npm run build",
     "start": "node dist/main.js",
     "test": "vitest run --coverage",
+    "test:ci": "vitest run --coverage --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml",
     "test:watch": "vitest",
+    "report": "node scripts/report.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -23,6 +25,7 @@
   "dependencies": {
     "csv-parse": "7.0.3",
     "express": "5.3.0",
+    "kysely": "0.29.9",
     "swagger-ui-express": "5.0.1"
   },
   "devDependencies": {

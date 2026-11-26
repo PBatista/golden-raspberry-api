@@ -4,8 +4,8 @@ import type { ProducerService } from './producer.service.js';
 
 export function producerRoutes(service: ProducerService): Router {
   return Router()
-    .get('/intervals', (_req, res) => {
-      res.json(service.getIntervals());
+    .get('/intervals', async (_req, res) => {
+      res.json(await service.getIntervals());
     })
     .all('/intervals', onlyGet);
 }

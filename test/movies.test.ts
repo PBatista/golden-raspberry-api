@@ -133,4 +133,21 @@ describe('produtores de filmes com vários nomes', () => {
       await started.server.close();
     }
   });
+
+  it('retorna lista vazia para filme sem produtores', async () => {
+    const started = await startWith(fixture('no-producers.csv'));
+
+    try {
+      const movies = await started.api.get('/movies');
+      const intervals = await started.api.get('/producers/intervals');
+
+      expect(movies.body.map((movie: { producers: string[] }) => movie.producers)).toStrictEqual([
+        [],
+        ['Producer 1'],
+      ]);
+      expect(intervals.body).toStrictEqual({ min: [], max: [] });
+    } finally {
+      await started.server.close();
+    }
+  });
 });
