@@ -32,8 +32,9 @@ function toFilter(query: Record<string, unknown>): MovieFilter {
 }
 
 function toNumber(value: unknown, name: string): number {
-  if (typeof value !== 'string' || !/^[1-9]\d{0,8}$/.test(value)) {
+  const number = typeof value === 'string' && /^[1-9]\d*$/.test(value) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(number)) {
     throw new HttpError(400, `O parâmetro "${name}" deve ser um inteiro positivo`);
   }
-  return Number(value);
+  return number;
 }

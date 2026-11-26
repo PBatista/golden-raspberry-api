@@ -1,22 +1,34 @@
-const error = (example: string) => ({
+const error = (...messages: string[]) => ({
   content: {
     'application/json': {
       schema: { $ref: '#/components/schemas/Error' },
-      example: { error: example },
+      examples: Object.fromEntries(
+        messages.map((message, index) => [
+          `erro${index + 1}`,
+          { summary: message, value: { error: message } },
+        ]),
+      ),
     },
   },
 });
 
 const methodNotAllowed = {
-  description:
-    'Método HTTP não suportado no recurso. A API é somente leitura: o cabeçalho `Allow` informa os métodos aceitos.',
+  description: [
+    'Método diferente de `GET`, `HEAD` e `OPTIONS`. A API é somente leitura;',
+    'o cabeçalho `Allow` informa os métodos aceitos. `OPTIONS` responde `204` com o mesmo cabeçalho.',
+  ].join(' '),
   headers: {
     Allow: {
       description: 'Métodos aceitos no recurso.',
-      schema: { type: 'string', example: 'GET' },
+      schema: { type: 'string', example: 'GET, HEAD, OPTIONS' },
     },
   },
-  ...error('Método POST não permitido'),
+  ...error('Método POST não permitido', 'Método DELETE não permitido'),
+};
+
+const serverError = {
+  description: 'Erro inesperado. A mensagem é genérica; o detalhe fica só no log do servidor.',
+  ...error('Erro interno'),
 };
 
 export const openapi = {
@@ -46,12 +58,31 @@ export const openapi = {
       '- `winner = yes` (sem diferenciar maiúsculas) marca o filme vencedor; qualquer outro valor é indicado.',
       '- `producers` aceita vários nomes separados por vírgula, `and` ou `, and` (ex.: `Allan Carr, Bo Derek and John Doe`).',
       '- Espaços extras, linhas em branco e BOM são ignorados.',
+      '- Campos podem vir entre aspas (para conter `;`) e aceitam aspas no meio do texto.',
       '- Linhas repetidas (mesmo ano e título) viram um único filme.',
-      '- Ano não numérico, título vazio ou coluna faltando interrompem a inicialização com erro.',
       '',
-      '## Erros',
+      '## Códigos de resposta',
       '',
-      'Todo erro responde em JSON no formato `{ "error": "mensagem" }`, com o status HTTP correspondente.',
+      'Todo erro responde em JSON no formato `{ "error": "mensagem" }`.',
+      '',
+      '| Status | Quando |',
+      '| --- | --- |',
+      '| `200` | Consulta feita com sucesso (`GET` e `HEAD`). |',
+      '| `204` | `OPTIONS`: informa os métodos aceitos no cabeçalho `Allow`. |',
+      '| `400` | Parâmetro inválido (`winner`, `year`, `id`) ou URL com codificação inválida. |',
+      '| `404` | Filme inexistente ou rota que não existe. |',
+      '| `405` | Método diferente de `GET`, `HEAD` e `OPTIONS`, com o cabeçalho `Allow`. |',
+      '| `500` | Erro inesperado; o detalhe fica só no log do servidor. |',
+      '',
+      '## Erros na inicialização',
+      '',
+      'A API não sobe, e mostra o motivo no console, quando:',
+      '',
+      '- o arquivo de `CSV_PATH` não existe;',
+      '- falta alguma das colunas obrigatórias;',
+      '- um ano não é numérico ou um título está vazio (a mensagem indica o registro);',
+      '- `PORT` não é um número de 0 a 65535, ou a porta já está em uso;',
+      '- `DB_CLIENT` não é `kysely` nem `sql`.',
     ].join('\n'),
   },
   tags: [
@@ -146,6 +177,7 @@ export const openapi = {
             },
           },
           405: methodNotAllowed,
+          500: serverError,
         },
       },
     },
@@ -168,7 +200,7 @@ export const openapi = {
             name: 'year',
             in: 'query',
             required: false,
-            description: 'Ano da premiação.',
+            description: 'Ano da premiação (inteiro positivo, sem zeros à esquerda).',
             schema: { type: 'integer', minimum: 1, example: 1990 },
           },
         ],
@@ -182,10 +214,15 @@ export const openapi = {
             },
           },
           400: {
-            description: 'Filtro inválido.',
-            ...error('O parâmetro "winner" deve ser true ou false'),
+            description:
+              '`winner` diferente de `true`/`false` (ou repetido), ou `year` que não é inteiro positivo.',
+            ...error(
+              'O parâmetro "winner" deve ser true ou false',
+              'O parâmetro "year" deve ser um inteiro positivo',
+            ),
           },
           405: methodNotAllowed,
+          500: serverError,
         },
       },
     },
@@ -209,11 +246,12 @@ export const openapi = {
             content: { 'application/json': { schema: { $ref: '#/components/schemas/Movie' } } },
           },
           400: {
-            description: 'Id que não é um inteiro positivo.',
-            ...error('O parâmetro "id" deve ser um inteiro positivo'),
+            description: 'Id que não é um inteiro positivo, ou URL com codificação inválida.',
+            ...error('O parâmetro "id" deve ser um inteiro positivo', 'Requisição inválida'),
           },
           404: { description: 'Nenhum filme com esse id.', ...error('Filme 999 não encontrado') },
           405: methodNotAllowed,
+          500: serverError,
         },
       },
     },

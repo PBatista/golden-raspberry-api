@@ -45,6 +45,12 @@ describe('inicialização', () => {
     );
   });
 
+  it.each(['abc', '-1', '65536', '80.5'])('recusa PORT inválida %s', (port) => {
+    expect(() => loadConfig({ PORT: port })).toThrow(
+      `PORT inválida: "${port}". Use um número de 0 a 65535`,
+    );
+  });
+
   it.each([
     ['missing-column.csv', 'CSV sem as colunas: studios'],
     ['invalid-year.csv', 'Ano inválido no registro 1 do CSV: "abc"'],

@@ -108,9 +108,22 @@ describe('GET /producers/intervals', () => {
     server = started.server;
 
     const response = await started.api.post('/producers/intervals');
+    const options = await started.api.options('/producers/intervals');
 
     expect(response.status).toBe(405);
-    expect(response.headers.allow).toBe('GET');
+    expect(response.headers.allow).toBe('GET, HEAD, OPTIONS');
     expect(response.body).toStrictEqual({ error: 'Método POST não permitido' });
+    expect(options.status).toBe(204);
+    expect(options.headers.allow).toBe('GET, HEAD, OPTIONS');
+  });
+
+  it('ignora parâmetros de consulta e barra no final', async () => {
+    const started = await startWith(officialCsv);
+    server = started.server;
+
+    const response = await started.api.get('/producers/intervals/?foo=bar');
+
+    expect(response.status).toBe(200);
+    expect(response.body.min).toStrictEqual([interval('Joel Silver', 1990, 1991)]);
   });
 });

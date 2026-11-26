@@ -74,13 +74,32 @@ describe('GET /movies', () => {
   it.each([
     ['/movies?winner=yes', 'O parâmetro "winner" deve ser true ou false'],
     ['/movies?winner=true&winner=false', 'O parâmetro "winner" deve ser true ou false'],
+    ['/movies?winner=', 'O parâmetro "winner" deve ser true ou false'],
     ['/movies?year=abc', 'O parâmetro "year" deve ser um inteiro positivo'],
     ['/movies?year=0', 'O parâmetro "year" deve ser um inteiro positivo'],
+    ['/movies?year=', 'O parâmetro "year" deve ser um inteiro positivo'],
+    ['/movies?year=1990.5', 'O parâmetro "year" deve ser um inteiro positivo'],
+    ['/movies?year=99999999999999999999', 'O parâmetro "year" deve ser um inteiro positivo'],
   ])('responde 400 para %s', async (url, error) => {
     const response = await api.get(url);
 
     expect(response.status).toBe(400);
     expect(response.body).toStrictEqual({ error });
+  });
+
+  it('responde HEAD como GET, sem corpo', async () => {
+    const response = await api.head('/movies');
+
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toMatch(/application\/json/);
+    expect(response.text).toBeUndefined();
+  });
+
+  it('responde OPTIONS com 204 e os métodos aceitos', async () => {
+    const response = await api.options('/movies');
+
+    expect(response.status).toBe(204);
+    expect(response.headers.allow).toBe('GET, HEAD, OPTIONS');
   });
 });
 
@@ -92,25 +111,59 @@ describe('GET /movies/:id', () => {
     expect(response.body).toMatchObject({ id: 56, producers: ['Joel Silver', 'Steven Perry'] });
   });
 
-  it('responde 404 para id inexistente', async () => {
-    const response = await api.get('/movies/999');
-
-    expect(response.status).toBe(404);
-    expect(response.body).toStrictEqual({ error: 'Filme 999 não encontrado' });
-  });
-
-  it.each(['abc', '0', '-1', '1.5'])('responde 400 para id %s', async (id) => {
+  it.each(['999', '9999999999'])('responde 404 para id inexistente %s', async (id) => {
     const response = await api.get(`/movies/${id}`);
 
+    expect(response.status).toBe(404);
+    expect(response.body).toStrictEqual({ error: `Filme ${id} não encontrado` });
+  });
+
+  it.each(['abc', '0', '-1', '1.5', '01', '99999999999999999999'])(
+    'responde 400 para id %s',
+    async (id) => {
+      const response = await api.get(`/movies/${id}`);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({
+        error: 'O parâmetro "id" deve ser um inteiro positivo',
+      });
+    },
+  );
+
+  it('responde 400 para URL com codificação inválida', async () => {
+    const response = await api.get('/movies/%E0%A4%A');
+
     expect(response.status).toBe(400);
-    expect(response.body).toStrictEqual({ error: 'O parâmetro "id" deve ser um inteiro positivo' });
+    expect(response.body).toStrictEqual({ error: 'Requisição inválida' });
   });
 
   it.each(['post', 'put', 'patch', 'delete'] as const)('responde 405 para %s', async (method) => {
     const response = await api[method]('/movies/1');
 
     expect(response.status).toBe(405);
-    expect(response.headers.allow).toBe('GET');
+    expect(response.headers.allow).toBe('GET, HEAD, OPTIONS');
+    expect(response.body).toStrictEqual({ error: `Método ${method.toUpperCase()} não permitido` });
+  });
+});
+
+describe('CSV com aspas', () => {
+  it('aceita aspas no meio do título e campos entre aspas com ";"', async () => {
+    const started = await startWith(fixture('quotes.csv'));
+
+    try {
+      const movies = await started.api.get('/movies');
+      const intervals = await started.api.get('/producers/intervals');
+
+      expect(movies.body.map((movie: { title: string }) => movie.title)).toStrictEqual([
+        'The "Best" Movie',
+        'Part 1; Part 2',
+      ]);
+      expect(intervals.body.min).toStrictEqual([
+        { producer: 'Producer "Joe" 1', interval: 5, previousWin: 2000, followingWin: 2005 },
+      ]);
+    } finally {
+      await started.server.close();
+    }
   });
 });
 

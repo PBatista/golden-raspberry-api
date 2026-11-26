@@ -16,6 +16,7 @@ export async function readMovies(path: string): Promise<NewMovie[]> {
     skip_empty_lines: true,
     skip_records_with_empty_values: true,
     relax_column_count: true,
+    relax_quotes: true,
     trim: true,
   });
 
