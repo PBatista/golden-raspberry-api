@@ -87,6 +87,26 @@ O que mudou:
   Cobertura XML (Azure DevOps, GitLab, Jenkins), JUnit XML e resumo em Markdown na página da
   execução. Um `sonar-project.properties` de exemplo e um job `sonar` que só roda se for ligado.
 
+### 5. Revisão das validações
+
+> Está com todas as validações, de erro, acertos, parâmetros, código de erro, e tratativa de cada
+> uma?
+
+Em vez de responder de memória, o agente disparou contra a API os casos que ainda não estavam nos
+testes e encontrou cinco falhas, todas corrigidas com testes novos (nas duas versões):
+
+- URL com codificação inválida (`/movies/%E0%A4%A`) respondia `500`; agora `400`.
+- `/movies/9999999999` respondia `400`; agora `404` (o id é válido, só não existe). Valores acima
+  do maior inteiro seguro continuam `400`.
+- `OPTIONS` respondia `405`; agora `204` com `Allow: GET, HEAD, OPTIONS`.
+- `PORT` inválida derrubava a API com a mensagem técnica do Node; agora a mensagem diz o que
+  corrigir.
+- Um título com aspas no meio (`The "Best" Movie`) impedia a API de subir; o leitor de CSV passou
+  a aceitar.
+
+O Swagger ganhou a tabela de códigos de resposta, a lista de erros na inicialização e a resposta
+`500` em todas as operações. Total: 120 testes (60 em cada banco), cobertura acima de 99%.
+
 ## Decisões tomadas com o agente
 
 | Tema              | Decisão                                                                                                                                                        |
