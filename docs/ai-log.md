@@ -57,9 +57,9 @@ contraria o "nenhuma instalação externa" do enunciado, então o agente trocou 
 `node:sqlite`, o SQLite que já vem no Node.js (22.13+). O projeto ficou sem nenhuma dependência
 nativa; os mesmos 42 testes passaram sem mudança.
 
-### 4. Segunda versão (branch `v2`)
+### 4. Acesso ao banco sem SQL escrito à mão, mantendo o SQL
 
-> Eu queria uma segunda versão, sem SELECT ou query diretamente no código, algo mais robusto,
+> Quero o acesso ao banco também sem SELECT ou query diretamente no código, algo mais robusto,
 > mostrando na parte de db fazer via LINQ ou de outra forma, em vez de somente query (mas mantendo
 > essa também). Exemplificando e mostrando outras formas de fazer. Inclusive o relatório de CI com
 > a cobertura do código num padrão que passe em qualquer ferramenta (exemplo Sonar, sem instalar
@@ -76,11 +76,11 @@ O que mudou:
 
 - `MovieRepository` e `ProducerRepository` viraram interfaces nos módulos de domínio; o serviço e as
   rotas só dependem delas.
-- `src/database/` tem duas implementações: `kysely/` (padrão) e `sql/` (a versão original),
-  escolhidas pela variável `DB_CLIENT`.
-- Na versão Kysely, a lista de produtores de cada filme vem de uma segunda consulta, filtrada pela
-  mesma consulta dos filmes (subquery), e é agrupada em memória com `Map.groupBy`, no lugar do
-  `json_group_array` da versão SQL.
+- `src/database/` tem duas implementações: `kysely/` (padrão) e `sql/` (a implementação
+  original), escolhidas pela variável `DB_CLIENT`.
+- No Kysely, a lista de produtores de cada filme vem de uma segunda consulta, filtrada pela mesma
+  consulta dos filmes (subquery), e é agrupada em memória com `Map.groupBy`, no lugar do
+  `json_group_array` da implementação SQL.
 - Os testes rodam duas vezes (projetos `kysely` e `sql` do Vitest), garantindo respostas idênticas
   nas duas implementações: 88 testes, cobertura acima de 99%.
 - CI no GitHub Actions (Node 22 e 24) com relatórios em formatos padrão: LCOV (Sonar, Codecov),
@@ -93,7 +93,7 @@ O que mudou:
 > uma?
 
 Em vez de responder de memória, o agente disparou contra a API os casos que ainda não estavam nos
-testes e encontrou cinco falhas, todas corrigidas com testes novos (nas duas versões):
+testes e encontrou cinco falhas, todas corrigidas com testes novos (nas duas implementações):
 
 - URL com codificação inválida (`/movies/%E0%A4%A`) respondia `500`; agora `400`.
 - `/movies/9999999999` respondia `400`; agora `404` (o id é válido, só não existe). Valores acima
@@ -106,6 +106,40 @@ testes e encontrou cinco falhas, todas corrigidas com testes novos (nas duas ver
 
 O Swagger ganhou a tabela de códigos de resposta, a lista de erros na inicialização e a resposta
 `500` em todas as operações. Total: 120 testes (60 em cada banco), cobertura acima de 99%.
+
+### 6. Auditoria final: valores, tipos, injeção e concorrência
+
+> Faça uma última rodada de todas as validações de valores, tipagens, injeção, problemas que possam
+> ter, até em relação a concorrência e sync, para não ter falhas ou brechas. Depois, documentar bem
+> no README por que usamos tanto SQL quanto Kysely: diferença de performance, nomenclatura, o que
+> pode ajudar etc.
+
+O que o agente verificou e o que mudou:
+
+- **Tipagem:** ESLint passou a usar as regras com checagem de tipos (`strictTypeChecked`), que
+  acusam promises soltas, `any` inseguro e uso indevido de `async`. Nenhum problema real no código
+  da aplicação; os testes passaram a tipar o corpo das respostas.
+- **CSV com linha curta (bug):** uma linha com menos campos que o cabeçalho derrubava a carga, com
+  a mensagem errada "falta a coluna winner". Agora as colunas são validadas pelo cabeçalho (inclusive
+  em CSV só com cabeçalho) e campos ausentes na linha valem vazio.
+- **Ano fora do intervalo seguro:** `99999999999999999999` passava pela validação e virava número
+  impreciso; agora é recusado com a indicação do registro.
+- **Retrocesso quadrático na regex (ReDoS):** um campo de produtores com 40 mil espaços levava 1,2 s
+  para ser separado. A normalização dos espaços antes do `split` deixou o custo linear; um teste com
+  200 mil espaços garante isso.
+- **Injeção:** consultas sempre parametrizadas nas duas implementações; o `WHERE` dinâmico do SQL
+  só concatena trechos fixos. Testes com `'); DROP TABLE movie; --` no CSV e `1 OR 1=1` na URL.
+- **Concorrência:** o `node:sqlite` é síncrono, então cada consulta roda inteira; o Kysely usa uma
+  única conexão sobre o mesmo driver. A carga termina antes de o servidor aceitar conexões e os dados
+  não mudam depois, então não há leitura de estado parcial. Teste com 100 requisições simultâneas.
+  Ao conferir o código do Kysely 0.29, o agente viu que o driver de SQLite não enfileira
+  transações; o README registra o cuidado necessário se a API passar a gravar dados.
+- **Ciclo de vida:** se a carga ou o `listen` falham, o banco é fechado; o ouvinte de erro do
+  `listen` é removido depois que o servidor sobe.
+- **Cabeçalhos:** `X-Content-Type-Options: nosniff` em todas as respostas e sem `X-Powered-By`.
+- **Desempenho:** `npm run bench` mede as duas implementações; os números estão no README.
+
+Total: 144 testes (72 em cada banco).
 
 ## Decisões tomadas com o agente
 

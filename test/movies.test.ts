@@ -1,7 +1,7 @@
 import type { Agent } from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Server } from '../src/server.js';
-import { fixture, officialCsv, startWith } from './helpers.js';
+import { asIntervals, asMovies, fixture, officialCsv, startWith } from './helpers.js';
 
 let server: Server;
 let api: Agent;
@@ -18,7 +18,7 @@ describe('GET /movies', () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toHaveLength(206);
-    expect(response.body[0]).toStrictEqual({
+    expect(asMovies(response)[0]).toStrictEqual({
       id: 1,
       year: 1980,
       title: "Can't Stop the Music",
@@ -26,7 +26,7 @@ describe('GET /movies', () => {
       producers: ['Allan Carr'],
       winner: true,
     });
-    const years = response.body.map((movie: { year: number }) => movie.year);
+    const years = asMovies(response).map((movie) => movie.year);
     expect(years).toStrictEqual([...years].sort((a, b) => a - b));
   });
 
@@ -36,8 +36,8 @@ describe('GET /movies', () => {
 
     expect(winners.body).toHaveLength(42);
     expect(nominees.body).toHaveLength(164);
-    expect(winners.body.every((movie: { winner: boolean }) => movie.winner)).toBe(true);
-    expect(nominees.body.every((movie: { winner: boolean }) => !movie.winner)).toBe(true);
+    expect(asMovies(winners).every((movie) => movie.winner)).toBe(true);
+    expect(asMovies(nominees).every((movie) => !movie.winner)).toBe(true);
   });
 
   it('combina os filtros de ano e vencedor', async () => {
@@ -154,11 +154,11 @@ describe('CSV com aspas', () => {
       const movies = await started.api.get('/movies');
       const intervals = await started.api.get('/producers/intervals');
 
-      expect(movies.body.map((movie: { title: string }) => movie.title)).toStrictEqual([
+      expect(asMovies(movies).map((movie) => movie.title)).toStrictEqual([
         'The "Best" Movie',
         'Part 1; Part 2',
       ]);
-      expect(intervals.body.min).toStrictEqual([
+      expect(asIntervals(intervals).min).toStrictEqual([
         { producer: 'Producer "Joe" 1', interval: 5, previousWin: 2000, followingWin: 2005 },
       ]);
     } finally {
@@ -174,7 +174,7 @@ describe('produtores de filmes com vários nomes', () => {
     try {
       const response = await started.api.get('/movies');
 
-      expect(response.body.map((movie: { producers: string[] }) => movie.producers)).toStrictEqual([
+      expect(asMovies(response).map((movie) => movie.producers)).toStrictEqual([
         ['Alice', 'Bob', 'Carol'],
         ['Bob', 'Dave'],
         ['Alice', 'Carol', 'Dave'],
@@ -194,10 +194,7 @@ describe('produtores de filmes com vários nomes', () => {
       const movies = await started.api.get('/movies');
       const intervals = await started.api.get('/producers/intervals');
 
-      expect(movies.body.map((movie: { producers: string[] }) => movie.producers)).toStrictEqual([
-        [],
-        ['Producer 1'],
-      ]);
+      expect(asMovies(movies).map((movie) => movie.producers)).toStrictEqual([[], ['Producer 1']]);
       expect(intervals.body).toStrictEqual({ min: [], max: [] });
     } finally {
       await started.server.close();

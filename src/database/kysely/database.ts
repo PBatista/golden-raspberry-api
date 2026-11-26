@@ -20,7 +20,9 @@ export async function createKyselyDatabase(): Promise<Database> {
 
 function adapt(db: DatabaseSync): SqliteDatabase {
   return {
-    close: () => db.close(),
+    close: () => {
+      db.close();
+    },
     prepare: (query) => {
       const statement = db.prepare(query);
       return {

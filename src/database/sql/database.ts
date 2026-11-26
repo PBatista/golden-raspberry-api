@@ -35,6 +35,8 @@ export async function createSqlDatabase(): Promise<Database> {
   return {
     movies: new SqlMovieRepository(db),
     producers: new SqlProducerRepository(db),
-    close: async () => db.close(),
+    close: async () => {
+      db.close();
+    },
   };
 }

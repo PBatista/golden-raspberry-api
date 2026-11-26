@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Server } from '../src/server.js';
-import { fixture, officialCsv, startWith } from './helpers.js';
+import { asIntervals, fixture, officialCsv, startWith } from './helpers.js';
 
 let server: Server | undefined;
 
@@ -124,6 +124,6 @@ describe('GET /producers/intervals', () => {
     const response = await started.api.get('/producers/intervals/?foo=bar');
 
     expect(response.status).toBe(200);
-    expect(response.body.min).toStrictEqual([interval('Joel Silver', 1990, 1991)]);
+    expect(asIntervals(response).min).toStrictEqual([interval('Joel Silver', 1990, 1991)]);
   });
 });

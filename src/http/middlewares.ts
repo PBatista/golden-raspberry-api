@@ -3,6 +3,11 @@ import { HttpError } from './errors.js';
 
 const allowed = 'GET, HEAD, OPTIONS';
 
+export const noSniff: RequestHandler = (_req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  next();
+};
+
 export const onlyGet: RequestHandler = (req, res) => {
   res.set('Allow', allowed);
   if (req.method === 'OPTIONS') {

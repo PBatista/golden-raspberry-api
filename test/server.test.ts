@@ -53,7 +53,9 @@ describe('inicialização', () => {
 
   it.each([
     ['missing-column.csv', 'CSV sem as colunas: studios'],
+    ['header-missing-column.csv', 'CSV sem as colunas: producers, winner'],
     ['invalid-year.csv', 'Ano inválido no registro 1 do CSV: "abc"'],
+    ['huge-year.csv', 'Ano inválido no registro 2 do CSV: "99999999999999999999"'],
     ['empty-title.csv', 'Título vazio no registro 1 do CSV'],
   ])('não sobe com %s', async (file, message) => {
     await expect(start(configFor(fixture(file)))).rejects.toThrow(message);
@@ -89,7 +91,7 @@ describe('documentação e erros', () => {
       expect(ui.status).toBe(200);
       expect(ui.text).toContain('swagger-ui');
       expect(spec.status).toBe(200);
-      expect(Object.keys(spec.body.paths)).toStrictEqual([
+      expect(Object.keys((spec.body as { paths: object }).paths)).toStrictEqual([
         '/producers/intervals',
         '/movies',
         '/movies/{id}',

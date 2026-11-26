@@ -4,7 +4,7 @@ import type { NewMovie } from './movie.js';
 
 const columns = ['year', 'title', 'studios', 'producers', 'winner'] as const;
 
-type Row = Record<(typeof columns)[number], string>;
+type Row = Partial<Record<(typeof columns)[number], string>>;
 
 const separator = /\s*,\s*(?:and\s+)?|\s+and\s+/i;
 
@@ -12,7 +12,7 @@ export async function readMovies(path: string): Promise<NewMovie[]> {
   const rows = parse<Row>(await readFile(path, 'utf8'), {
     delimiter: ';',
     bom: true,
-    columns: (header: string[]) => header.map((column) => column.trim().toLowerCase()),
+    columns: toColumns,
     skip_empty_lines: true,
     skip_records_with_empty_values: true,
     relax_column_count: true,
@@ -20,38 +20,40 @@ export async function readMovies(path: string): Promise<NewMovie[]> {
     trim: true,
   });
 
-  const [first] = rows;
-  if (!first) return [];
-
-  const missing = columns.filter((column) => !(column in first));
-  if (missing.length > 0) {
-    throw new Error(`CSV sem as colunas: ${missing.join(', ')}`);
-  }
-
   return rows.map((row, index) => toMovie(row, index + 1));
 }
 
+function toColumns(header: string[]): string[] {
+  const names = header.map((column) => column.trim().toLowerCase());
+  const missing = columns.filter((column) => !names.includes(column));
+  if (missing.length > 0) {
+    throw new Error(`CSV sem as colunas: ${missing.join(', ')}`);
+  }
+  return names;
+}
+
 function toMovie(row: Row, position: number): NewMovie {
+  const year = clean(row.year);
   const title = clean(row.title);
 
-  if (!/^\d+$/.test(row.year)) {
-    throw new Error(`Ano inválido no registro ${position} do CSV: "${row.year}"`);
+  if (!/^\d+$/.test(year) || !Number.isSafeInteger(Number(year))) {
+    throw new Error(`Ano inválido no registro ${position} do CSV: "${year}"`);
   }
   if (!title) {
     throw new Error(`Título vazio no registro ${position} do CSV`);
   }
 
   return {
-    year: Number(row.year),
+    year: Number(year),
     title,
     studios: clean(row.studios),
     producers: splitNames(row.producers),
-    winner: row.winner.toLowerCase() === 'yes',
+    winner: clean(row.winner).toLowerCase() === 'yes',
   };
 }
 
-function splitNames(value: string): string[] {
-  const names = value.split(separator).map(clean).filter(Boolean);
+function splitNames(value = ''): string[] {
+  const names = clean(value).split(separator).map(clean).filter(Boolean);
   return [...new Set(names)];
 }
 
