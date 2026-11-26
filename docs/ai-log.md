@@ -1,0 +1,72 @@
+# Registro de uso de IA
+
+Ferramenta: **Claude Code** (agente de código da Anthropic, modelo Claude Opus 5.5), rodando no
+terminal, com acesso de leitura e escrita à pasta do projeto. Eu defini o escopo, as regras e as
+decisões; o agente leu o enunciado, propôs a solução, escreveu o código e os testes e rodou as
+verificações. Todo o código foi revisado por mim antes do commit.
+
+## Interações
+
+### 1. Escopo inicial
+
+> Montar o teste técnico em uma pasta nova. Ler antes o PDF do enunciado e o `Movielist.csv`
+> (separador `;`). API REST nível 2 de Richardson em Node.js + TypeScript. Ao iniciar, ler o CSV e
+> gravar num banco em memória embarcado (SQLite em memória). Endpoint com os produtores de menor e
+> maior intervalo entre dois prêmios consecutivos, no formato `{min:[...], max:[...]}`. Somente
+> testes de integração conferindo o resultado exato do CSV fornecido, mais casos com outros CSVs
+> (empates, vários produtores por filme separados por "," e " and ", produtor com 3+ vitórias, só
+> `winner=yes`). README com como rodar o projeto e os testes. O caminho do CSV deve ser
+> configurável. Manter um registro das interações com o agente. Git local, sem push.
+
+O que o agente fez:
+
+- Leu o PDF e o CSV e conferiu o resultado esperado direto nos dados: menor intervalo
+  Joel Silver (1990 → 1991), maior Matthew Vaughn (2002 → 2015).
+- Propôs a stack: Express 5, better-sqlite3 (`:memory:`), csv-parse, Vitest + supertest.
+- Primeira versão com o cálculo em SQL (`LAG` sobre as vitórias de cada produtor), testada com
+  `curl` contra o CSV oficial.
+
+### 2. Padrões de código
+
+> Lembre-se dos pontos de indentação, arquitetura, simplicidade no nome, documentação apenas no
+> Swagger e bem detalhada, e cobertura de testes unitários em 90% pelo menos.
+
+O agente apontou um conflito: o enunciado pede **somente testes de integração**. Perguntou como
+resolver e eu escolhi manter só integração, com a cobertura mínima de 90% travada no Vitest.
+
+Mudanças feitas a partir daí:
+
+- **Indentação:** `.editorconfig`, Prettier (`npm run format`) e ESLint com `typescript-eslint`;
+  `.gitattributes` com LF para não variar entre Windows e Linux.
+- **Arquitetura:** um módulo por recurso (`movies/`, `producers/`) com rotas → serviço →
+  repositório. O cálculo dos intervalos saiu do SQL e foi para `ProducerService`: o repositório só
+  devolve as vitórias ordenadas por produtor e ano, e o serviço percorre a lista uma vez (O(n)),
+  guardando os empates de mínimo e máximo.
+- **Nomes:** arquivos e funções curtos (`readMovies`, `findWins`, `getIntervals`, `onlyGet`) e
+  rotas simples (`/producers/intervals`, `/movies`).
+- **Documentação:** sem comentários no código; tudo no Swagger (`/docs`), com as regras do cálculo,
+  formato do CSV, exemplos de resposta e todos os erros.
+- **Testes:** 42 testes de integração; cada um sobe a aplicação com um CSV real e chama a API por
+  HTTP. Cobertura de 100%.
+
+## Decisões tomadas com o agente
+
+| Tema              | Decisão                                                                                                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vários produtores | Separados por `,`, `and` e `, and`; o `and` precisa de espaço dos dois lados para não quebrar nomes como "Andrew Anderson".                                    |
+| 3+ vitórias       | Cada vitória é comparada com a anterior; não se usa só a primeira e a última.                                                                                  |
+| Empates           | Todos os intervalos iguais ao mínimo/máximo entram, ordenados por produtor e ano.                                                                              |
+| Mesmo ano         | Dois filmes vencedores do mesmo produtor no mesmo ano dão intervalo 0.                                                                                         |
+| Linhas repetidas  | Mesmo ano + título vira um filme só; produtor repetido no mesmo filme conta uma vez.                                                                           |
+| CSV               | Cabeçalho em qualquer ordem e caixa, BOM, CRLF, linhas vazias e espaços extras aceitos; ano inválido, título vazio ou coluna faltando impedem a inicialização. |
+| Banco             | Tabelas `movie`, `producer` e `movie_producer`, com índices; carga numa única transação.                                                                       |
+| Configuração      | `CSV_PATH` e `PORT` por variável de ambiente.                                                                                                                  |
+| REST nível 2      | Recursos com substantivos, só `GET`, `405` com `Allow` para outros métodos, `400`/`404`/`500` em JSON.                                                         |
+
+## Verificação
+
+Rodado pelo agente antes de cada commit:
+
+- `npm run check` (tipos, lint, formatação e testes com cobertura)
+- `npm start` e chamadas reais aos endpoints e ao Swagger
+- Clone limpo do repositório: `npm ci`, `npm test` e `npm start`
