@@ -57,6 +57,36 @@ contraria o "nenhuma instalação externa" do enunciado, então o agente trocou 
 `node:sqlite`, o SQLite que já vem no Node.js (22.13+). O projeto ficou sem nenhuma dependência
 nativa; os mesmos 42 testes passaram sem mudança.
 
+### 4. Segunda versão (branch `v2`)
+
+> Eu queria uma segunda versão, sem SELECT ou query diretamente no código, algo mais robusto,
+> mostrando na parte de db fazer via LINQ ou de outra forma, em vez de somente query (mas mantendo
+> essa também). Exemplificando e mostrando outras formas de fazer. Inclusive o relatório de CI com
+> a cobertura do código num padrão que passe em qualquer ferramenta (exemplo Sonar, sem instalar
+> nada, apenas um exemplo).
+
+O agente comparou as opções no ecossistema TypeScript e recomendou o **Kysely**, um query builder
+tipado que é o mais parecido com LINQ (`selectFrom().innerJoin().where().orderBy()`) e que também
+cria as tabelas sem SQL em texto. Drizzle e Prisma foram descartados: nenhum dos dois tem driver
+para `node:sqlite`, o Prisma exige binários e arquivo de schema próprios, e o Drizzle ainda
+precisaria de SQL ou de uma ferramenta de migração para criar as tabelas. O Kysely também não tem
+driver para `node:sqlite`, mas aceita um adaptador de poucas linhas.
+
+O que mudou:
+
+- `MovieRepository` e `ProducerRepository` viraram interfaces nos módulos de domínio; o serviço e as
+  rotas só dependem delas.
+- `src/database/` tem duas implementações: `kysely/` (padrão) e `sql/` (a versão original),
+  escolhidas pela variável `DB_CLIENT`.
+- Na versão Kysely, a lista de produtores de cada filme vem de uma segunda consulta, filtrada pela
+  mesma consulta dos filmes (subquery), e é agrupada em memória com `Map.groupBy`, no lugar do
+  `json_group_array` da versão SQL.
+- Os testes rodam duas vezes (projetos `kysely` e `sql` do Vitest), garantindo respostas idênticas
+  nas duas implementações: 88 testes, cobertura acima de 99%.
+- CI no GitHub Actions (Node 22 e 24) com relatórios em formatos padrão: LCOV (Sonar, Codecov),
+  Cobertura XML (Azure DevOps, GitLab, Jenkins), JUnit XML e resumo em Markdown na página da
+  execução. Um `sonar-project.properties` de exemplo e um job `sonar` que só roda se for ligado.
+
 ## Decisões tomadas com o agente
 
 | Tema              | Decisão                                                                                                                                                        |
@@ -68,7 +98,8 @@ nativa; os mesmos 42 testes passaram sem mudança.
 | Linhas repetidas  | Mesmo ano + título vira um filme só; produtor repetido no mesmo filme conta uma vez.                                                                           |
 | CSV               | Cabeçalho em qualquer ordem e caixa, BOM, CRLF, linhas vazias e espaços extras aceitos; ano inválido, título vazio ou coluna faltando impedem a inicialização. |
 | Banco             | `node:sqlite` em memória; tabelas `movie`, `producer` e `movie_producer`, com índices; carga numa única transação.                                             |
-| Configuração      | `CSV_PATH` e `PORT` por variável de ambiente.                                                                                                                  |
+| Configuração      | `CSV_PATH`, `PORT` e `DB_CLIENT` por variável de ambiente.                                                                                                     |
+| Acesso ao banco   | Interfaces de repositório com duas implementações (Kysely e SQL puro), testadas com a mesma suíte.                                                             |
 | REST nível 2      | Recursos com substantivos, só `GET`, `405` com `Allow` para outros métodos, `400`/`404`/`500` em JSON.                                                         |
 
 ## Verificação
