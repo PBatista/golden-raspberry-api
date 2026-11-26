@@ -49,6 +49,14 @@ Mudanças feitas a partir daí:
 - **Testes:** 42 testes de integração; cada um sobe a aplicação com um CSV real e chama a API por
   HTTP. Cobertura de 100%.
 
+### 3. Teste em clone limpo
+
+O agente clonou o repositório numa pasta temporária e rodou `npm ci`. A instalação falhou: o npm
+tentou compilar o `better-sqlite3` com `node-gyp`, que exige ferramentas de build na máquina. Isso
+contraria o "nenhuma instalação externa" do enunciado, então o agente trocou o banco pelo
+`node:sqlite`, o SQLite que já vem no Node.js (22.13+). O projeto ficou sem nenhuma dependência
+nativa; os mesmos 42 testes passaram sem mudança.
+
 ## Decisões tomadas com o agente
 
 | Tema              | Decisão                                                                                                                                                        |
@@ -59,7 +67,7 @@ Mudanças feitas a partir daí:
 | Mesmo ano         | Dois filmes vencedores do mesmo produtor no mesmo ano dão intervalo 0.                                                                                         |
 | Linhas repetidas  | Mesmo ano + título vira um filme só; produtor repetido no mesmo filme conta uma vez.                                                                           |
 | CSV               | Cabeçalho em qualquer ordem e caixa, BOM, CRLF, linhas vazias e espaços extras aceitos; ano inválido, título vazio ou coluna faltando impedem a inicialização. |
-| Banco             | Tabelas `movie`, `producer` e `movie_producer`, com índices; carga numa única transação.                                                                       |
+| Banco             | `node:sqlite` em memória; tabelas `movie`, `producer` e `movie_producer`, com índices; carga numa única transação.                                             |
 | Configuração      | `CSV_PATH` e `PORT` por variável de ambiente.                                                                                                                  |
 | REST nível 2      | Recursos com substantivos, só `GET`, `405` com `Allow` para outros métodos, `400`/`404`/`500` em JSON.                                                         |
 

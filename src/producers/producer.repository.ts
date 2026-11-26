@@ -6,7 +6,7 @@ export class ProducerRepository {
 
   findWins(): Win[] {
     return this.db
-      .prepare<[], Win>(
+      .prepare(
         `SELECT p.name AS producer, m.year
            FROM movie m
            JOIN movie_producer mp ON mp.movie_id = m.id
@@ -14,6 +14,6 @@ export class ProducerRepository {
           WHERE m.winner = 1
           ORDER BY p.name, m.year`,
       )
-      .all();
+      .all() as unknown as Win[];
   }
 }

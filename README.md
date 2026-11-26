@@ -6,10 +6,10 @@ A documentação completa dos endpoints, regras de cálculo e formato do CSV est
 
 ## Requisitos
 
-- Node.js 22.12 ou mais novo (testado no 24)
+- Node.js 22.13 ou mais novo (testado no 24)
 - npm
 
-Nenhum banco precisa ser instalado: o SQLite roda em memória dentro da aplicação.
+Nenhum banco precisa ser instalado: a aplicação usa o SQLite embutido no Node.js (`node:sqlite`), só em memória. Não há dependências nativas para compilar.
 
 ## Rodar o projeto
 

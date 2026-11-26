@@ -1,6 +1,6 @@
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
-export type Db = Database.Database;
+export type Db = DatabaseSync;
 
 const schema = `
   CREATE TABLE movie (
@@ -28,8 +28,7 @@ const schema = `
 `;
 
 export function createDatabase(): Db {
-  const db = new Database(':memory:');
-  db.pragma('foreign_keys = ON');
+  const db = new DatabaseSync(':memory:');
   db.exec(schema);
   return db;
 }

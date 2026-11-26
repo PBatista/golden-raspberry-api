@@ -1,3 +1,4 @@
+import type { SQLInputValue } from 'node:sqlite';
 import type { Db } from '../database.js';
 import type { Movie, MovieFilter, NewMovie } from './movie.js';
 
@@ -25,55 +26,68 @@ export class MovieRepository {
   constructor(private readonly db: Db) {}
 
   insertMany(movies: NewMovie[]): void {
-    const insertMovie = this.db.prepare<[number, string, string, number], { id: number }>(`
+    const insertMovie = this.db.prepare(`
       INSERT INTO movie (year, title, studios, winner) VALUES (?, ?, ?, ?)
       ON CONFLICT (year, title) DO UPDATE SET winner = MAX(winner, excluded.winner)
       RETURNING id
     `);
-    const insertProducer = this.db.prepare<[string], { id: number }>(`
+    const insertProducer = this.db.prepare(`
       INSERT INTO producer (name) VALUES (?)
       ON CONFLICT (name) DO UPDATE SET name = excluded.name
       RETURNING id
     `);
-    const link = this.db.prepare<[number, number]>(
+    const link = this.db.prepare(
       'INSERT OR IGNORE INTO movie_producer (movie_id, producer_id) VALUES (?, ?)',
     );
 
-    this.db.transaction(() => {
-      for (const movie of movies) {
-        const { id } = insertMovie.get(
-          movie.year,
-          movie.title,
-          movie.studios,
-          Number(movie.winner),
-        )!;
-        for (const producer of movie.producers) {
-          link.run(id, insertProducer.get(producer)!.id);
-        }
+    this.db.exec('BEGIN');
+    for (const movie of movies) {
+      const { id } = insertMovie.get(
+        movie.year,
+        movie.title,
+        movie.studios,
+        Number(movie.winner),
+      ) as { id: number };
+      for (const producer of movie.producers) {
+        link.run(id, (insertProducer.get(producer) as { id: number }).id);
       }
-    })();
+    }
+    this.db.exec('COMMIT');
   }
 
   findAll(filter: MovieFilter = {}): Movie[] {
     const where: string[] = [];
-    if (filter.winner !== undefined) where.push('m.winner = @winner');
-    if (filter.year !== undefined) where.push('m.year = @year');
+    const params: Record<string, SQLInputValue> = {};
+    if (filter.winner !== undefined) {
+      where.push('m.winner = @winner');
+      params.winner = Number(filter.winner);
+    }
+    if (filter.year !== undefined) {
+      where.push('m.year = @year');
+      params.year = filter.year;
+    }
 
     const conditions = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
-    const params = { winner: Number(filter.winner), year: filter.year ?? null };
+    const rows = this.db
+      .prepare(`${selectMovies} ${conditions} ORDER BY m.year, m.id`)
+      .all(params) as unknown as MovieRow[];
 
-    return this.db
-      .prepare<typeof params, MovieRow>(`${selectMovies} ${conditions} ORDER BY m.year, m.id`)
-      .all(params)
-      .map(toMovie);
+    return rows.map(toMovie);
   }
 
   findById(id: number): Movie | undefined {
-    const row = this.db.prepare<[number], MovieRow>(`${selectMovies} WHERE m.id = ?`).get(id);
+    const row = this.db.prepare(`${selectMovies} WHERE m.id = ?`).get(id) as MovieRow | undefined;
     return row && toMovie(row);
   }
 }
 
 function toMovie(row: MovieRow): Movie {
-  return { ...row, producers: JSON.parse(row.producers) as string[], winner: row.winner === 1 };
+  return {
+    id: row.id,
+    year: row.year,
+    title: row.title,
+    studios: row.studios,
+    producers: JSON.parse(row.producers) as string[],
+    winner: row.winner === 1,
+  };
 }
